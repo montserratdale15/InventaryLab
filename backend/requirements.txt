@@ -1,8 +1,6 @@
 fastapi==0.167.0
 uvicorn[standard]==0.56.0
 sqlalchemy==2.1.10
-alembic==1.20.1
-# psycopg3 — reemplaza psycopg2-binary, tiene wheels para Python 3.14
 psycopg[binary]==3.3.10
 pydantic==2.14.4
 pydantic-settings==2.16.4

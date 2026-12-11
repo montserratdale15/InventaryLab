@@ -8,9 +8,6 @@ class Settings(BaseSettings):
     # Base de datos — prefijo postgresql+psycopg para psycopg3
     DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/inventarylab"
 
-    # Seguridad
-    SECRET_KEY: str = "dev_secret_key_cambiar_en_produccion"
-
     # CORS
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
 
