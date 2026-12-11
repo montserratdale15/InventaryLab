@@ -1,93 +1,95 @@
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
-export type Ubicacion =
-  | 'Centro de Acopio'
-  | 'Ambiente 608'
-  | 'Ambiente 609'
-  | 'Taller de Redes'
-
 export type EstadoElemento = 'Disponible' | 'Prestado' | 'Dañado' | 'Dado de baja'
-
-export type EstadoPrestamo = 'Activo' | 'Cerrado' | 'Novedad'
-
+export type EstadoPrestamo = 'Activo' | 'Cerrado' | 'Novedad' | 'Pendiente'
 export type RolUsuario = 'Admin' | 'Almacenista' | 'Instructor'
 
-// ─── Entidades principales ────────────────────────────────────────────────────
+// ─── Entidades del backend ────────────────────────────────────────────────────
+
+export interface Categoria {
+  id_categoria: number
+  nombre: string
+  descripcion?: string | null
+}
+
+export interface Ubicacion {
+  id_ubicacion: number
+  nombre: string
+  descripcion?: string | null
+  estado: string
+}
 
 export interface Elemento {
-  id: number
+  id_elemento: number
+  id_categoria: number
   codigo: string
   nombre: string
-  categoria: 'Herramientas' | 'Equipos' | 'Material de Consumo' | 'Kits de Redes'
-  ubicacion: Ubicacion
-  cantidad: number
-  stockMinimo: number
+  descripcion?: string | null
+  tipo_elemento: string
   estado: EstadoElemento
 }
 
-export interface Ingreso {
-  id: number
-  elemento_id: number
-  elemento?: Elemento
-  cantidad: number
-  fecha: string
-  procedencia: string
-  responsable: string
-}
-
-export interface Salida {
-  id: number
-  elemento_id: number
-  elemento?: Elemento
-  cantidad: number
-  fecha: string
-  ficha: string
-  finalidad: string
-  solicitante: string
-  autoriza: string
-  entrega: string
+export interface Existencia {
+  id_existencia: number
+  id_elemento: number
+  id_ubicacion: number
+  cantidad_disponible: number
 }
 
 export interface Prestamo {
-  id: number
-  codigoPrestamo: string
-  elemento_id: number
-  recursoNombre: string
-  elemento?: Elemento
-  ficha: string
-  entrega: string
-  recibe: string
-  rolSolicitante: string
-  autoriza: string
-  ubicacion: Ubicacion
-  fecha_entrega: string
-  fecha_prevista_devolucion: string
-  fecha_devolucion_real?: string | null
-  estado_fisico_devolucion?: string | null
-  observaciones?: string | null
+  id_prestamo: number
+  id_entregador: number
+  id_receptor: number
+  id_autorizador: number
+  fecha_prestamo: string
+  fecha_devolucion_prevista: string
   estado: EstadoPrestamo
-  estadoVisual: 'Pendiente' | 'Vencido' | 'En entrega' | 'En uso' | 'Por devolver' | 'Aprobado' | 'Devuelto'
+}
+
+export interface DetallePrestamo {
+  id_detalle_prestamo: number
+  id_prestamo: number
+  id_elemento: number
+  cantidad: number
 }
 
 export interface SolicitudConsumo {
-  id: number
-  ficha: string
-  ambiente: Ubicacion
-  instructor: string
-  descripcion: string
-  cantidadTotal: number
-  fecha: string
-  estado: 'Entregado (Autorizado por Acopio)' | 'Pendiente de Entrega'
+  id_solicitud: number
+  id_usuario: number
+  id_ficha: number
+  id_autorizador: number
+  fecha_solicitud: string
+  finalidad: string
+  estado: string
 }
 
-export interface Traslado {
-  id: number
-  elemento_id: number
-  elemento?: Elemento
-  origen: Ubicacion
-  destino: Ubicacion
-  custodio: string
-  fecha: string
+export interface Devolucion {
+  id_devolucion: number
+  id_detalle_prestamo: number
+  fecha_devolucion: string
+  estado_fisico: string
+  observaciones?: string | null
+}
+
+export interface Movimiento {
+  id_movimiento: number
+  id_usuario: number
+  id_solicitud?: number | null
+  id_prestamo?: number | null
+  id_devolucion?: number | null
+  tipo_movimiento: string
+  fecha_movimiento: string
+  observaciones?: string | null
+}
+
+export interface Incidencia {
+  id_incidencia: number
+  id_elemento: number
+  id_usuario: number
+  tipo_incidencia: string
+  descripcion?: string | null
+  fecha_registro: string
+  estado: string
 }
 
 export interface Auditoria {
@@ -97,7 +99,7 @@ export interface Auditoria {
   hora: string
   accion: string
   recurso: string
-  ubicacion: Ubicacion
+  ubicacion: string
   estado: 'Aprobado' | 'Pendiente' | 'Alerta'
   detalle: string
 }
@@ -125,7 +127,6 @@ export interface AuthUser {
   cargo: string
   iniciales: string
   avatarColor: string
-  fichas?: string[]
 }
 
 export interface LoginPayload {
@@ -141,42 +142,35 @@ export interface AuthResponse {
 // ─── Payloads de formularios ──────────────────────────────────────────────────
 
 export interface ElementoPayload {
+  id_categoria: number
   codigo: string
   nombre: string
-  categoria: 'Herramientas' | 'Equipos' | 'Material de Consumo' | 'Kits de Redes'
-  ubicacion: Ubicacion
-  cantidad: number
-  stockMinimo: number
+  descripcion?: string
+  tipo_elemento: string
   estado: EstadoElemento
 }
 
 export interface PrestamoPayload {
-  elemento_id: number
-  ficha: string
-  recibe: string
-  ubicacion: Ubicacion
-  fecha_entrega: string
-  fecha_prevista_devolucion: string
+  id_entregador: number
+  id_receptor: number
+  id_autorizador: number
+  fecha_prestamo: string
+  fecha_devolucion_prevista: string
+  estado?: string
 }
 
 export interface DevolucionPayload {
-  fecha_devolucion_real: string
-  estado_fisico_devolucion: string
-  observaciones: string
+  id_detalle_prestamo: number
+  fecha_devolucion: string
+  estado_fisico: string
+  observaciones?: string
 }
 
 export interface SolicitudConsumoPayload {
-  ficha: string
-  ambiente: Ubicacion
-  descripcion: string
-  cantidadTotal: number
-}
-
-// ─── Respuestas paginadas ─────────────────────────────────────────────────────
-
-export interface PaginatedResponse<T> {
-  data: T[]
-  total: number
-  page: number
-  limit: number
+  id_usuario: number
+  id_ficha: number
+  id_autorizador: number
+  fecha_solicitud: string
+  finalidad: string
+  estado?: string
 }

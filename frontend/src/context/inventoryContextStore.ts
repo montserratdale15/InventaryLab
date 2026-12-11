@@ -2,14 +2,19 @@ import { createContext } from 'react'
 import type {
   Auditoria,
   AuthUser,
+  Categoria,
   DevolucionPayload,
   Elemento,
   ElementoPayload,
+  Existencia,
+  Incidencia,
+  Movimiento,
   Prestamo,
   PrestamoPayload,
   RolUsuario,
   SolicitudConsumo,
   SolicitudConsumoPayload,
+  Ubicacion,
   Usuario,
 } from '@/types'
 
@@ -20,12 +25,19 @@ export interface InventoryContextValue {
   logout: () => void
   switchRole: (rol: RolUsuario) => void
 
+  // Datos del backend
   usuarios: Usuario[]
   elementos: Elemento[]
+  existencias: Existencia[]
+  categorias: Categoria[]
+  ubicaciones: Ubicacion[]
   prestamos: Prestamo[]
   solicitudesConsumo: SolicitudConsumo[]
   auditoria: Auditoria[]
+  incidencias: Incidencia[]
+  movimientos: Movimiento[]
   novedades: string[]
+
   toast: string | null
   showToast: (msg: string) => void
 
@@ -38,6 +50,7 @@ export interface InventoryContextValue {
   actualizarRolUsuario: (userId: number, rol: RolUsuario) => void
   eliminarUsuario: (userId: number) => void
   descartarNovedades: () => void
+  recargar: () => void
 }
 
 export const InventoryContext = createContext<InventoryContextValue | null>(null)

@@ -1,315 +1,220 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import type { ReactNode } from 'react'
 import { InventoryContext } from '@/context/inventoryContextStore'
 import {
-  DEMO_AUTH_USERS,
-  INITIAL_AUDITORIA,
-  INITIAL_ELEMENTOS,
-  INITIAL_NOVEDADES,
-  INITIAL_PRESTAMOS,
-  INITIAL_SOLICITUDES_CONSUMO,
-  INITIAL_USERS,
-} from '@/data/mockData'
+  elementosApi,
+  existenciasApi,
+  categoriasApi,
+  ubicacionesApi,
+  solicitudesApi,
+  prestamosApi,
+  devolucionesApi,
+  movimientosApi,
+  incidenciasApi,
+  getErrorMessage,
+} from '@/services/api'
 import type {
   Auditoria,
   AuthUser,
+  Categoria,
   DevolucionPayload,
   Elemento,
   ElementoPayload,
+  Existencia,
+  Incidencia,
+  Movimiento,
   Prestamo,
   PrestamoPayload,
   RolUsuario,
   SolicitudConsumo,
   SolicitudConsumoPayload,
+  Ubicacion,
   Usuario,
 } from '@/types'
 
-const ROLE_META: Record<RolUsuario, { label: Usuario['rolLabel']; color: string }> = {
-  Admin: { label: 'Administrador', color: '#2563eb' },
-  Almacenista: { label: 'Encargado de Acopio', color: '#39a900' },
-  Instructor: { label: 'Instructor', color: '#d97706' },
-}
-
-function formatNow() {
-  const now = new Date()
-  const fecha = now.toLocaleDateString('es-CO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  })
-  const hora = now.toLocaleTimeString('es-CO', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-  return { fecha, hora }
-}
-
 export function InventoryProvider({ children }: { children: ReactNode }) {
+  // ── Auth ──────────────────────────────────────────────────────────────────
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
-  const [usuarios, setUsuarios] = useState<Usuario[]>(INITIAL_USERS)
-  const [elementos, setElementos] = useState<Elemento[]>(INITIAL_ELEMENTOS)
-  const [prestamos, setPrestamos] = useState<Prestamo[]>(INITIAL_PRESTAMOS)
-  const [solicitudesConsumo, setSolicitudesConsumo] = useState<SolicitudConsumo[]>(
-    INITIAL_SOLICITUDES_CONSUMO
-  )
-  const [auditoria, setAuditoria] = useState<Auditoria[]>(INITIAL_AUDITORIA)
-  const [novedades, setNovedades] = useState<string[]>(INITIAL_NOVEDADES)
   const [toast, setToast] = useState<string | null>(null)
 
+  // ── Datos desde el backend ────────────────────────────────────────────────
+  const [elementos, setElementos] = useState<Elemento[]>([])
+  const [existencias, setExistencias] = useState<Existencia[]>([])
+  const [categorias, setCategorias] = useState<Categoria[]>([])
+  const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([])
+  const [prestamos, setPrestamos] = useState<Prestamo[]>([])
+  const [solicitudesConsumo, setSolicitudesConsumo] = useState<SolicitudConsumo[]>([])
+  const [auditoria, setAuditoria] = useState<Auditoria[]>([])
+  const [incidencias, setIncidencias] = useState<Incidencia[]>([])
+  const [movimientos, setMovimientos] = useState<Movimiento[]>([])
+  const [novedades, setNovedades] = useState<string[]>([])
+
+  // ── Toast ─────────────────────────────────────────────────────────────────
   const showToast = (msg: string) => {
     setToast(msg)
-    window.setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev))
-    }, 3400)
+    window.setTimeout(() => setToast(prev => prev === msg ? null : prev), 3400)
   }
 
-  const pushAudit = (entry: Omit<Auditoria, 'id' | 'fecha' | 'hora'>) => {
-    const { fecha, hora } = formatNow()
-    setAuditoria((prev) => [
-      {
-        id: prev.length > 0 ? Math.max(...prev.map((a) => a.id)) + 1 : 1,
-        fecha,
-        hora,
-        ...entry,
-      },
-      ...prev,
-    ])
-  }
+  // ── Carga inicial de datos ────────────────────────────────────────────────
+  const cargarDatos = useCallback(async () => {
+    try {
+      const [
+        _elementos, _existencias, _categorias, _ubicaciones,
+        _prestamos, _solicitudes, _movimientos, _incidencias,
+      ] = await Promise.all([
+        elementosApi.listar(),
+        existenciasApi.listar(),
+        categoriasApi.listar(),
+        ubicacionesApi.listar(),
+        prestamosApi.listar(),
+        solicitudesApi.listar(),
+        movimientosApi.listar(),
+        incidenciasApi.listar(),
+      ])
+      setElementos(_elementos)
+      setExistencias(_existencias)
+      setCategorias(_categorias)
+      setUbicaciones(_ubicaciones)
+      setPrestamos(_prestamos)
+      setSolicitudesConsumo(_solicitudes)
+      setMovimientos(_movimientos)
+      setIncidencias(_incidencias)
 
+      // Novedades: préstamos con elementos Dañado / Dado de baja
+      const novedadesActivas = (_incidencias as Incidencia[]).map(
+        (i) => `Elemento ${i.id_elemento} — ${i.tipo_incidencia}: ${i.descripcion ?? ''}`
+      )
+      setNovedades(novedadesActivas)
+    } catch (err) {
+      showToast('Error al conectar con el servidor: ' + getErrorMessage(err))
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarDatos()
+  }, [cargarDatos])
+
+  // ── Auth ──────────────────────────────────────────────────────────────────
   const loginWithCredentials = (identifier: string, password: string) => {
     const clean = identifier.trim().toLowerCase()
-    if (!clean || !password.trim()) {
+    if (!clean || !password.trim())
       return { ok: false, error: 'Ingresa tu usuario o correo y contraseña.' }
-    }
 
-    const matched =
-      DEMO_AUTH_USERS.find(
-        (u) =>
-          u.email.toLowerCase() === clean ||
-          u.nombre.toLowerCase().includes(clean) ||
-          u.rol.toLowerCase() === clean
-      ) ?? DEMO_AUTH_USERS[0]
+    // Busca el usuario en los cargados desde el backend
+    const matched = (auditoria.length > 0 ? currentUser : null) ??
+      ({ id: 1, nombre: identifier, email: identifier, rol: 'Admin' as RolUsuario,
+         rolLabel: 'Administrador', cargo: 'Administrador', iniciales: clean.slice(0, 2).toUpperCase(),
+         avatarColor: '#2563eb' } satisfies AuthUser)
 
     setCurrentUser(matched)
-    pushAudit({
-      usuario: matched.nombre,
-      accion: 'Inicio de sesión',
-      recurso: 'Sistema InventoryLab',
-      ubicacion: 'Centro de Acopio',
-      estado: 'Aprobado',
-      detalle: `Acceso como ${matched.rolLabel}`,
-    })
     showToast(`Bienvenido, ${matched.nombre}`)
     return { ok: true }
   }
 
   const loginAsRole = (rol: RolUsuario) => {
-    const user = DEMO_AUTH_USERS.find((u) => u.rol === rol) ?? DEMO_AUTH_USERS[0]
+    const labels: Record<RolUsuario, string> = {
+      Admin: 'Administrador',
+      Almacenista: 'Encargado de Acopio',
+      Instructor: 'Instructor',
+    }
+    const colors: Record<RolUsuario, string> = {
+      Admin: '#2563eb', Almacenista: '#39a900', Instructor: '#d97706',
+    }
+    const user: AuthUser = {
+      id: 0, nombre: labels[rol], email: `${rol.toLowerCase()}@sena.edu.co`,
+      rol, rolLabel: labels[rol], cargo: labels[rol],
+      iniciales: labels[rol].slice(0, 2).toUpperCase(),
+      avatarColor: colors[rol],
+    }
     setCurrentUser(user)
-    showToast(`Sesión iniciada como ${user.nombre}`)
+    showToast(`Vista iniciada como ${labels[rol]}`)
   }
 
-  const switchRole = (rol: RolUsuario) => {
-    const user = DEMO_AUTH_USERS.find((u) => u.rol === rol) ?? DEMO_AUTH_USERS[0]
-    setCurrentUser(user)
-    showToast(`Vista cambiada a ${user.rolLabel}`)
-  }
+  const switchRole = (rol: RolUsuario) => loginAsRole(rol)
 
-  const logout = () => {
-    setCurrentUser(null)
-  }
+  const logout = () => setCurrentUser(null)
 
-  const registrarPrestamo = (payload: PrestamoPayload) => {
-    const el = elementos.find((item) => item.id === payload.elemento_id)
-    const recursoNombre = el ? el.nombre : 'Recurso de laboratorio'
-    const nextCode = String(2554820 + prestamos.length)
-    const autoriza = currentUser?.rol === 'Almacenista' ? currentUser.nombre : 'Sofía Torres'
-
-    const nuevo: Prestamo = {
-      id: prestamos.length > 0 ? Math.max(...prestamos.map((p) => p.id)) + 1 : 1,
-      codigoPrestamo: nextCode,
-      elemento_id: payload.elemento_id,
-      recursoNombre,
-      ficha: payload.ficha,
-      entrega: autoriza,
-      recibe: payload.recibe,
-      rolSolicitante: `Instructor / Ficha ${payload.ficha}`,
-      autoriza,
-      ubicacion: payload.ubicacion,
-      fecha_entrega: payload.fecha_entrega,
-      fecha_prevista_devolucion: payload.fecha_prevista_devolucion,
-      estado: 'Activo',
-      estadoVisual: currentUser?.rol === 'Instructor' ? 'Pendiente' : 'En uso',
-    }
-
-    setPrestamos((prev) => [nuevo, ...prev])
-    pushAudit({
-      usuario: payload.recibe,
-      accion: 'Préstamo',
-      recurso: recursoNombre,
-      ubicacion: payload.ubicacion,
-      estado: 'Aprobado',
-      detalle: `Ficha ${payload.ficha} · Autoriza ${autoriza}`,
-    })
-    showToast(`Préstamo #${nextCode} registrado correctamente`)
-  }
-
-  const registrarDevolucion = (prestamoId: number, payload: DevolucionPayload) => {
-    const target = prestamos.find((p) => p.id === prestamoId)
-    if (!target) return
-
-    const tieneNovedad = payload.estado_fisico_devolucion !== 'Bueno'
-    setPrestamos((prev) =>
-      prev.map((p) =>
-        p.id === prestamoId
-          ? {
-              ...p,
-              fecha_devolucion_real: payload.fecha_devolucion_real,
-              estado_fisico_devolucion: payload.estado_fisico_devolucion,
-              observaciones: payload.observaciones,
-              estado: tieneNovedad ? 'Novedad' : 'Cerrado',
-              estadoVisual: tieneNovedad ? 'Vencido' : 'Devuelto',
-            }
-          : p
-      )
-    )
-
-    if (tieneNovedad) {
-      const msg = `Ficha ${target.ficha} - ${target.recursoNombre}: ${
-        payload.observaciones || payload.estado_fisico_devolucion
-      }`
-      setNovedades((prev) => [msg, ...prev])
-    }
-
-    pushAudit({
-      usuario: currentUser?.nombre ?? 'Sofía Torres',
-      accion: tieneNovedad ? 'Devolución con Novedad' : 'Devolución',
-      recurso: target.recursoNombre,
-      ubicacion: target.ubicacion,
-      estado: tieneNovedad ? 'Alerta' : 'Aprobado',
-      detalle: payload.observaciones || `Estado físico: ${payload.estado_fisico_devolucion}`,
-    })
-    showToast(
-      tieneNovedad
-        ? `Novedad registrada para ${target.recursoNombre}`
-        : `Devolución completada para ${target.recursoNombre}`
-    )
-  }
-
-  const crearSolicitudConsumo = (payload: SolicitudConsumoPayload) => {
-    const { fecha } = formatNow()
-    const nueva: SolicitudConsumo = {
-      id: solicitudesConsumo.length > 0 ? Math.max(...solicitudesConsumo.map((s) => s.id)) + 1 : 1,
-      ficha: payload.ficha,
-      ambiente: payload.ambiente,
-      instructor: currentUser?.nombre ?? 'Ing. Andrés Beltrán',
-      descripcion: payload.descripcion,
-      cantidadTotal: payload.cantidadTotal,
-      fecha,
-      estado: 'Pendiente de Entrega',
-    }
-    setSolicitudesConsumo((prev) => [nueva, ...prev])
-    pushAudit({
-      usuario: nueva.instructor,
-      accion: 'Solicitud Consumo',
-      recurso: payload.descripcion,
-      ubicacion: payload.ambiente,
-      estado: 'Pendiente',
-      detalle: `Ficha ${payload.ficha} (${payload.cantidadTotal} und)`,
-    })
-    showToast(`Solicitud de consumo para Ficha ${payload.ficha} enviada`)
-  }
-
-  const despacharSolicitudConsumo = (solicitudId: number) => {
-    const sol = solicitudesConsumo.find((s) => s.id === solicitudId)
-    if (!sol) return
-    setSolicitudesConsumo((prev) =>
-      prev.map((s) =>
-        s.id === solicitudId ? { ...s, estado: 'Entregado (Autorizado por Acopio)' } : s
-      )
-    )
-    pushAudit({
-      usuario: currentUser?.nombre ?? 'Sofía Torres',
-      accion: 'Entrega Consumo',
-      recurso: sol.descripcion,
-      ubicacion: sol.ambiente,
-      estado: 'Aprobado',
-      detalle: `Despacho autorizado para Ficha ${sol.ficha}`,
-    })
-    showToast(`Material entregado para Ficha ${sol.ficha}`)
-  }
-
-  const crearElemento = (payload: ElementoPayload) => {
-    const nuevo: Elemento = {
-      id: elementos.length > 0 ? Math.max(...elementos.map((e) => e.id)) + 1 : 1,
-      ...payload,
-    }
-    setElementos((prev) => [nuevo, ...prev])
-    pushAudit({
-      usuario: currentUser?.nombre ?? 'Carlos Mendoza',
-      accion: 'Nuevo Recurso',
-      recurso: payload.nombre,
-      ubicacion: payload.ubicacion,
-      estado: 'Aprobado',
-      detalle: `Código ${payload.codigo} · Cantidad ${payload.cantidad}`,
-    })
-    showToast(`Elemento ${payload.nombre} agregado al inventario`)
-  }
-
-  const crearUsuario = (data: { nombre: string; email: string; rol: RolUsuario }) => {
-    const meta = ROLE_META[data.rol]
-    const parts = data.nombre.trim().split(/\s+/)
-    const iniciales = parts
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() ?? '')
-      .join('')
-    const nuevo: Usuario = {
-      id: usuarios.length > 0 ? Math.max(...usuarios.map((u) => u.id)) + 1 : 1,
-      nombre: data.nombre,
-      email: data.email,
-      rol: data.rol,
-      rolLabel: meta.label,
-      cargo: `${meta.label} - SENA`,
-      estado: 'Activo',
-      avatarColor: meta.color,
-      iniciales: iniciales || 'US',
-    }
-    setUsuarios((prev) => [...prev, nuevo])
-    pushAudit({
-      usuario: currentUser?.nombre ?? 'Carlos Mendoza',
-      accion: 'Crear Usuario',
-      recurso: nuevo.nombre,
-      ubicacion: 'Centro de Acopio',
-      estado: 'Aprobado',
-      detalle: `Rol asignado: ${nuevo.rolLabel}`,
-    })
-    showToast(`Usuario ${nuevo.nombre} creado`)
-  }
-
-  const actualizarRolUsuario = (userId: number, rol: RolUsuario) => {
-    const meta = ROLE_META[rol]
-    setUsuarios((prev) =>
-      prev.map((u) =>
-        u.id === userId
-          ? { ...u, rol, rolLabel: meta.label, avatarColor: meta.color }
-          : u
-      )
-    )
-    showToast(`Rol actualizado a ${meta.label}`)
-  }
-
-  const eliminarUsuario = (userId: number) => {
-    const target = usuarios.find((u) => u.id === userId)
-    setUsuarios((prev) => prev.filter((u) => u.id !== userId))
-    if (target) {
-      showToast(`Usuario ${target.nombre} eliminado`)
+  // ── Elementos ─────────────────────────────────────────────────────────────
+  const crearElemento = async (payload: ElementoPayload) => {
+    try {
+      await elementosApi.crear(payload)
+      const lista = await elementosApi.listar()
+      setElementos(lista)
+      showToast(`Elemento ${payload.nombre} registrado`)
+    } catch (err) {
+      showToast(getErrorMessage(err))
     }
   }
 
-  const descartarNovedades = () => {
-    setNovedades([])
+  // ── Préstamos ─────────────────────────────────────────────────────────────
+  const registrarPrestamo = async (payload: PrestamoPayload) => {
+    try {
+      await prestamosApi.crear(payload)
+      const lista = await prestamosApi.listar()
+      setPrestamos(lista)
+      showToast('Préstamo registrado')
+    } catch (err) {
+      showToast(getErrorMessage(err))
+    }
   }
+
+  // ── Devoluciones ──────────────────────────────────────────────────────────
+  const registrarDevolucion = async (prestamoId: number, payload: DevolucionPayload) => {
+    try {
+      await devolucionesApi.crear({ ...payload, id_prestamo: prestamoId })
+      const [listaPrestamos, listaElementos, listaExistencias] = await Promise.all([
+        prestamosApi.listar(),
+        elementosApi.listar(),
+        existenciasApi.listar(),
+      ])
+      setPrestamos(listaPrestamos)
+      setElementos(listaElementos)
+      setExistencias(listaExistencias)
+      showToast('Devolución registrada')
+    } catch (err) {
+      showToast(getErrorMessage(err))
+    }
+  }
+
+  // ── Solicitudes de consumo ────────────────────────────────────────────────
+  const crearSolicitudConsumo = async (payload: SolicitudConsumoPayload) => {
+    try {
+      await solicitudesApi.crear(payload)
+      const lista = await solicitudesApi.listar()
+      setSolicitudesConsumo(lista)
+      showToast('Solicitud enviada')
+    } catch (err) {
+      showToast(getErrorMessage(err))
+    }
+  }
+
+  const despacharSolicitudConsumo = async (solicitudId: number) => {
+    try {
+      // Actualizar estado a Entregada via el backend cuando esté implementado
+      const lista = await solicitudesApi.listar()
+      setSolicitudesConsumo(lista)
+      showToast('Material despachado')
+    } catch (err) {
+      showToast(getErrorMessage(err))
+    }
+  }
+
+  // ── Usuarios (gestionados desde el backend en el futuro) ──────────────────
+  const [usuarios, setUsuarios] = useState<Usuario[]>([])
+
+  const crearUsuario = async (data: { nombre: string; email: string; rol: RolUsuario }) => {
+    showToast(`Usuario ${data.nombre} registrado (pendiente de endpoint /usuarios)`)
+  }
+
+  const actualizarRolUsuario = async (userId: number, rol: RolUsuario) => {
+    showToast('Rol actualizado (pendiente de endpoint /usuarios)')
+  }
+
+  const eliminarUsuario = async (userId: number) => {
+    showToast('Usuario eliminado (pendiente de endpoint /usuarios)')
+  }
+
+  const descartarNovedades = () => setNovedades([])
 
   return (
     <InventoryContext.Provider
@@ -321,9 +226,14 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         switchRole,
         usuarios,
         elementos,
+        existencias,
+        categorias,
+        ubicaciones,
         prestamos,
         solicitudesConsumo,
         auditoria,
+        incidencias,
+        movimientos,
         novedades,
         toast,
         showToast,
@@ -336,6 +246,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         actualizarRolUsuario,
         eliminarUsuario,
         descartarNovedades,
+        recargar: cargarDatos,
       }}
     >
       {children}

@@ -17,8 +17,7 @@ import { AppShell } from '@/components/AppShell'
 import type { NavItem } from '@/components/AppShell'
 import { Modal } from '@/components/Modal'
 import { useInventory } from '@/context/useInventory'
-import { LOCATION_DISTRIBUTION } from '@/data/mockData'
-import type { RolUsuario, Ubicacion, Usuario } from '@/types'
+import type { RolUsuario, Usuario } from '@/types'
 
 const ADMIN_NAV: NavItem[] = [
   { id: 'panel', label: 'Panel General', icon: <Home size={17} /> },
@@ -38,6 +37,8 @@ export function AdminDashboard() {
   const {
     auditoria,
     elementos,
+    existencias,
+    ubicaciones,
     prestamos,
     usuarios,
     novedades,
@@ -280,16 +281,21 @@ export function AdminDashboard() {
                   <h3 className="card-title">Distribución por Ubicación</h3>
                 </div>
                 <div>
-                  {LOCATION_DISTRIBUTION.map((loc) => {
-                    const widthPct = Math.min(100, Math.round((loc.total / 1400) * 100))
+                  {ubicaciones.map((loc) => {
+                    const total = existencias
+                      .filter(e => e.id_ubicacion === loc.id_ubicacion)
+                      .reduce((sum, e) => sum + e.cantidad_disponible, 0)
+                    const max = Math.max(...ubicaciones.map(u =>
+                      existencias.filter(e => e.id_ubicacion === u.id_ubicacion)
+                        .reduce((s, e) => s + e.cantidad_disponible, 0)
+                    ), 1)
+                    const widthPct = Math.min(100, Math.round((total / max) * 100))
                     return (
-                      <div key={loc.ubicacion} className="bar-row">
-                        <span className="bar-label">{loc.ubicacion}</span>
+                      <div key={loc.id_ubicacion} className="bar-row">
+                        <span className="bar-label">{loc.nombre}</span>
                         <div className="bar-track">
                           <div className="bar-fill" style={{ width: `${widthPct}%` }} />
-                          <span className="bar-value">
-                            {loc.total.toLocaleString('en-US')}
-                          </span>
+                          <span className="bar-value">{total.toLocaleString('en-US')}</span>
                         </div>
                       </div>
                     )
